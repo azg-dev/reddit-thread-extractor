@@ -1,0 +1,68 @@
+# Reddit thread extractor - manual workflow.
+#
+# THIS FILE IS NOT ACTIVE YET. Move it to .github/workflows/extract.yml to
+# enable it. (Pushing files under .github/workflows/ requires a token with
+# the "workflow" scope.)
+#
+# Optional secrets (repo Settings > Secrets and variables > Actions):
+#   GROQ_API_KEY   - enables the LLM-polished digest (input use_llm: true)
+#   REDDIT_COOKIE  - a logged-in reddit.com Cookie header value. Strongly
+#                    recommended: Reddit 403s GitHub-hosted runner IPs on the
+#                    JSON API and sometimes on HTML pages; a session cookie
+#                    is the reliable workaround.
+name: Extract Reddit thread
+
+on:
+  workflow_dispatch:
+    inputs:
+      thread_url:
+        description: "Reddit thread URL (redd.it and /s/ links work too)"
+        required: true
+        type: string
+      use_llm:
+        description: "Polish the digest with an LLM (needs GROQ_API_KEY secret)"
+        required: false
+        type: boolean
+        default: false
+      model:
+        description: "LLM model (only when use_llm is on)"
+        required: false
+        type: string
+        default: "llama-3.3-70b-versatile"
+
+permissions:
+  contents: read
+
+jobs:
+  extract:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Capture thread
+        env:
+          REDDIT_COOKIE: ${{ secrets.REDDIT_COOKIE }}
+        run: python3 extract.py "${{ inputs.thread_url }}" -o out/
+
+      - name: Build digest
+        env:
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          OPENAI_MODEL: ${{ inputs.model }}
+        run: |
+          CAPTURE=$(ls out/*-capture.json | head -1)
+          if [ "${{ inputs.use_llm }}" = "true" ] && [ -n "$GROQ_API_KEY" ]; then
+            python3 digest.py "$CAPTURE" --llm
+          else
+            python3 digest.py "$CAPTURE"
+          fi
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: thread-capture
+          path: out/
+          retention-days: 30

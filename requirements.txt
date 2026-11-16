@@ -1,0 +1,2 @@
+# Core extractor runs on the Python 3.9+ standard library only - no dependencies.
+# (requests is supported if installed, but not required.)
